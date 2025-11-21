@@ -1,6 +1,5 @@
 'use client'
 import { productsDummyData, userDummyData } from "@/assets/assets";
-import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 
@@ -15,10 +14,8 @@ export const AppContextProvider = (props) => {
     const currency = process.env.NEXT_PUBLIC_CURRENCY
     const router = useRouter()
 
-    const { user } = useUser()
-
-
-
+    const [user, setUser] = useState(null)
+    const [isLoading, setIsLoading] = useState(true)
     const [products, setProducts] = useState([])
     const [userData, setUserData] = useState(false)
     const [isSeller, setIsSeller] = useState(true)
@@ -30,6 +27,47 @@ export const AppContextProvider = (props) => {
 
     const fetchUserData = async () => {
         setUserData(userDummyData)
+    }
+
+    // Fetch current user from API
+    const fetchUser = async () => {
+        try {
+            const response = await fetch('/api/auth/user');
+            const data = await response.json();
+            
+            if (data.success) {
+                setUser(data.user);
+                if (data.user.cartItems) {
+                    setCartItems(data.user.cartItems);
+                }
+            } else {
+                // User not authenticated - this is normal when logged out
+                setUser(null);
+            }
+        } catch (error) {
+            // Silently handle error - user is simply not logged in
+            setUser(null);
+        } finally {
+            setIsLoading(false);
+        }
+    }
+
+    // Logout function
+    const logout = async () => {
+        try {
+            const response = await fetch('/api/auth/logout', {
+                method: 'POST',
+            });
+            
+            if (response.ok) {
+                setUser(null);
+                setCartItems({});
+                router.push('/');
+                router.refresh();
+            }
+        } catch (error) {
+            console.error('Logout error:', error);
+        }
     }
 
     const addToCart = async (itemId) => {
@@ -80,6 +118,7 @@ export const AppContextProvider = (props) => {
 
     useEffect(() => {
         fetchProductData()
+        fetchUser()
     }, [])
 
     useEffect(() => {
@@ -88,6 +127,9 @@ export const AppContextProvider = (props) => {
 
     const value = {
         user,
+        isLoading,
+        logout,
+        fetchUser,
         currency, router,
         isSeller, setIsSeller,
         userData, fetchUserData,
